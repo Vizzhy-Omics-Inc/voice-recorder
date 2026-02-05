@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Daily Voice Recording | Vizzhy</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;400;600;700&family=Poppins:wght@200;400;500&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', sans-serif;
+  height: 100vh;
+  display: flex;
+  background: linear-gradient(120deg, #f3f0ff, #fdf6f0);
+}
+
+.login-left {
+  width: 50%;
+  background: white;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.logo-brand img { height: 140px; }
+
+.login-right {
+  width: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 40px;
+}
+
+.form-container {
+  max-width: 600px;
+  width: 100%;
+  padding: 44px 40px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.08);
+}
+
+.form-header h1 {
+  font-family: 'Poppins', sans-serif;
+  font-size: 28px;
+  font-weight: 600; /* slightly stronger authority */
+  color: #111827;
+  margin-bottom: 8px;
+}
+
+.form-header p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+
+label {
+  margin-top: 22px;
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #d1d5db;
+  font-size: 15px;
+}
+
+button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 12px;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.primary {
+  background: linear-gradient(90deg,#3d0075,#7b2cbf);
+  color: white;
+}
+
+.secondary {
+  background: #f3f4f6;
+}
+
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+#recordingIndicator {
+  display: none;
+  margin-top: 16px;
+  align-items: center;
+  gap: 10px;
+}
+
+#pauseBtn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+audio {
+  width: 100%;
+  margin-top: 18px;
+  display: none;
+}
+
+#status {
+  margin-top: 16px;
+  font-size: 13px;
+}
+
+.footer {
+  margin-top: 24px;
+  font-size: 12px;
+  text-align: center;
+  color: #6b7280;
+}
+
+@media(max-width:768px){
+  body { flex-direction: column; }
+  .login-left,.login-right { width:100%; height:50vh; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="login-left">
+  <div class="logo-brand">
+    <img src="./static/Vlogo.png" alt="Vizzhy Logo">
+  </div>
+</div>
+
+<div class="login-right">
+  <div class="form-container">
+
+    <div class="form-header">
+      <h1>Clinical Voice Assessment</h1>
+      <p>
+        This session securely captures a standardized voice sample for clinical
+        evaluation, monitoring, and review by authorized healthcare professionals.
+      </p>
+    </div>
+
+    <label>Patient Identifier</label>
+    <input id="patientId" placeholder="Enter Patient ID or Name">
+
+    <button id="record" class="primary">Start Voice Recording</button>
+    <button id="upload" class="secondary" disabled>Upload Recording</button>
+
+    <div id="recordingIndicator">
+      <span style="color:#b91c1c;font-weight:600;">●</span>
+      <span id="timer">00:00</span>
+      <button id="pauseBtn" class="secondary" title="Pause / Resume">⏸</button>
+    </div>
+
+    <button id="discard" class="secondary" style="display:none;">Discard & Re-record</button>
+
+    <audio id="player" controls></audio>
+    <div id="status"></div>
+
+    <div class="footer">Powered by Vizzhy • Secure • HIPAA-aligned</div>
+  </div>
+</div>
+
+<script>
+let recorder, stream, chunks = [];
+let audioBlob = null;
+let seconds = 0;
+let timerInterval;
+let paused = false;
+
+const timerEl = document.getElementById("timer");
+const indicator = document.getElementById("recordingIndicator");
+const pauseBtn = document.getElementById("pauseBtn");
+const player = document.getElementById("player");
+const uploadBtn = document.getElementById("upload");
+const discardBtn = document.getElementById("discard");
+
+const status = msg => document.getElementById("status").textContent = msg;
+
+function startTimer(){
+  timerInterval = setInterval(() => {
+    seconds++;
+    timerEl.textContent =
+      String(Math.floor(seconds/60)).padStart(2,'0') + ":" +
+      String(seconds%60).padStart(2,'0');
+  },1000);
+}
+
+function stopTimer(){
+  clearInterval(timerInterval);
+}
+
+function stopAllTracks(){
+  if(stream){
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+}
+
+record.onclick = async () => {
+  if(!patientId.value.trim()) return alert("Enter Patient ID");
+
+  stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  recorder = new MediaRecorder(stream);
+  chunks = [];
+
+  recorder.ondataavailable = e => chunks.push(e.data);
+
+  recorder.onstop = () => {
+    audioBlob = new Blob(chunks,{type:"audio/webm"});
+    player.src = URL.createObjectURL(audioBlob);
+    player.style.display = "block";
+    stopAllTracks();
+  };
+
+  recorder.start();
+  startTimer();
+
+  indicator.style.display = "flex";
+  record.disabled = true;
+  paused = false;
+  pauseBtn.textContent = "⏸";
+  discardBtn.style.display = "block";
+
+  status("Recording in progress…");
+};
+
+pauseBtn.onclick = () => {
+  if(!recorder) return;
+
+  if(!paused){
+    recorder.pause();
+    stopTimer();
+    pauseBtn.textContent = "▶";
+    uploadBtn.disabled = false;
+    status("Recording paused. You may resume or upload.");
+  } else {
+    recorder.resume();
+    startTimer();
+    pauseBtn.textContent = "⏸";
+    uploadBtn.disabled = true;
+    status("Recording resumed…");
+  }
+  paused = !paused;
+};
+
+discardBtn.onclick = () => {
+  if(recorder && recorder.state !== "inactive") recorder.stop();
+
+  stopTimer();
+  stopAllTracks();
+
+  player.pause();
+  player.src = "";
+  player.style.display = "none";
+
+  chunks = [];
+  audioBlob = null;
+  seconds = 0;
+  timerEl.textContent = "00:00";
+
+  indicator.style.display = "none";
+  discardBtn.style.display = "none";
+  uploadBtn.disabled = true;
+  record.disabled = false;
+
+  status("Recording discarded.");
+};
+
+upload.onclick = async () => {
+
+  if(!audioBlob){
+    recorder.stop();
+    return;
+  }
+
+  status("Uploading to cloud...");
+
+  const formData = new FormData();
+
+  const fileName =
+    patientId.value + "_" + Date.now();
+
+  formData.append("file", audioBlob);
+  formData.append("upload_preset", "voice_upload");
+  formData.append("public_id", "recordings/" + fileName);
+
+  const res = await fetch(
+    "https://api.cloudinary.com/v1_1/doltlurfi/auto/upload",
+    {
+      method: "POST",
+      body: formData
+    }
+  );
+
+  const data = await res.json();
+
+  uploadBtn.disabled = true;
+
+  status("Uploaded successfully");
+};
+
+
+</script>
+
+</body>
+</html>
